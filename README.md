@@ -272,30 +272,4 @@ python evaluate.py --questions /path/to/eval_questions.json --output my_results.
 }
 ```
 
----
 
-## Known Weaknesses
-
-1. **Gemini free tier rate limits:** `gemini-2.5-flash` has 5 RPM on free tier; the agent makes 4-12 LLM calls per question. The system respects retry-after delays but evaluation takes 30-40 min on the free tier. **Fix:** Use a paid key or `gemini-2.0-flash` (15 RPM) if available.
-
-2. **Numerical contradiction detection requires explicit text matching:** The `check_contradictions` tool works by having the LLM compare excerpts. For the training budget (AED 5,000 vs AED 6,000), the contradiction is subtle because POL-HR-003 explicitly defers to standalone policies. The LLM sometimes correctly judges this as "not a true contradiction" when the handbook has a self-deprecating disclaimer. **Fix:** Add a post-processing numerical comparison step that flags any matching concepts with different values.
-
-3. **BM25 disfavors summary/list-format documents:** POL-HR-003 (Employee Handbook) uses bullet-point lists. BM25 scoring favors documents where query terms appear in prose sentences (higher TF-IDF). This caused POL-HR-003 to be outside top-k retrieval for paternity leave queries. **Fix:** Implemented mandatory_contradiction_check with wide sweep as a safety net; could also improve with a re-ranking step.
-
-4. **PDF heading detection is heuristic:** The PDF parser uses line-length and capitalization heuristics to detect section headings. Complex PDFs (multi-column, decorative headers) may produce malformed sections. **Fix:** Use Unstructured.io or a document layout model for higher-fidelity parsing.
-
-5. **No cross-document vector index:** Contradictions are detected by LLM reasoning over retrieved text, not by a dedicated conflict-detection model. False negatives are possible for paraphrased contradictions. **Fix:** Pre-compute a contradiction graph offline using all document pairs, then use it for fast lookup during query time.
-
----
-
-## What I Would Build Next (with another week)
-
-1. **Pre-computed contradiction graph:** Offline pairwise comparison of all document sections to build a contradiction registry. Query time: O(1) lookup instead of LLM call.
-
-2. **Re-ranking layer:** Cross-encoder model (e.g., `cross-encoder/ms-marco-MiniLM-L-6-v2`) as a third signal after RRF fusion, before returning chunks to the agent.
-
-3. **Document update notifications:** A webhook or file watcher that re-indexes changed documents and flushes affected embeddings from the Chroma store.
-
-4. **Structured citation UI:** A FastAPI + React frontend where each citation links to the highlighted span in the source document.
-
-5. **Evaluation-driven prompt optimization:** Use DSPy or manual prompt iteration to systematically improve contradiction detection and composition accuracy on the evaluation set.
